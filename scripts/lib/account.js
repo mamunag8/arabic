@@ -81,6 +81,7 @@ function accountModal({ bookId, supabaseAnonKey }) {
     </div>
   </div>
 </div>
+<script id="kasb-omnichannel-ai-cfg" type="application/json">{"baseUrl":"https://chat.dripirrigation.com.bd","websiteToken":"ztBzCCr5br26cUToTMiukcQ4","brand":"KasbPro Apps & Library","waGreeting":"KasbPro Book Library","waNumber":"15055324822","launcherTitle":"বই ও অ্যাপ AI সহায়ক"}</script>
 `;
 
   const css = `
@@ -128,6 +129,7 @@ function accountModal({ bookId, supabaseAnonKey }) {
 .acct-nudge{background:var(--chip);border:1px solid var(--line);border-radius:var(--rad);
   padding:.8rem 1rem;margin:.8rem 0;font-size:.88rem;display:flex;gap:.6rem;align-items:center;
   justify-content:space-between;flex-wrap:wrap}
+@media print{.woot-widget-bubble,.woot-widget-holder,#chatwoot_live_chat_widget{display:none!important}}
 `;
 
   const bookIdLiteral = bookId ? JSON.stringify(bookId) : 'null';
@@ -285,6 +287,7 @@ function accountModal({ bookId, supabaseAnonKey }) {
         pfAddress.value = (p && p.address) || '';
         pfAge.value = (p && p.age) || '';
         pfSex.value = (p && p.sex) || '';
+        syncChatwootLearner();
       }).catch(function(){});
   }
 
@@ -475,6 +478,7 @@ function accountModal({ bookId, supabaseAnonKey }) {
   if(logoutBtn) logoutBtn.addEventListener('click',function(){
     if(supa) supa.auth.signOut().catch(function(){});
     session=null;
+    try{ var cw=window['$'+'chatwoot']; if(cw && cw.reset) cw.reset(); }catch(e){}
     paintAcctBtn(); paintModal(); closeModal();
   });
 
@@ -509,16 +513,122 @@ function accountModal({ bookId, supabaseAnonKey }) {
     session = (res && res.data) ? res.data.session : null;
     var after = session ? syncAfterLogin() : Promise.resolve();
     after.then(function(){
-      paintAcctBtn(); paintModal(); loadProfileForm(); window.__ndMaybeNudge();
+      paintAcctBtn(); paintModal(); loadProfileForm(); window.__ndMaybeNudge(); syncChatwootLearner();
     });
     supa.auth.onAuthStateChange(function(_evt,s){
       session=s;
       if(_evt==='PASSWORD_RECOVERY'){ recoveryMode=true; openModal(); }
-      paintAcctBtn(); paintModal(); loadProfileForm();
+      paintAcctBtn(); paintModal(); loadProfileForm(); syncChatwootLearner();
     });
   }).catch(function(){
     window.__ndMaybeNudge();
   });
+
+  // ---- Kasb LLC Omnichannel AI Agent & Learner Page Tracker (Inbox #27) ----
+  var cwCfgEl = document.getElementById('kasb-omnichannel-ai-cfg');
+  var cwCfg = {};
+  try { if (cwCfgEl) cwCfg = JSON.parse(cwCfgEl.textContent || '{}'); } catch (e) {}
+  var cwVid = '', cwVisits = 1, cwTrail = [], cwUtm = '';
+  try {
+    cwVid = localStorage.getItem('kasb_ai_vid') || '';
+    if (!cwVid) {
+      cwVid = 'kp_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+      localStorage.setItem('kasb_ai_vid', cwVid);
+    }
+    cwVisits = parseInt(localStorage.getItem('kasb_ai_visits') || '0', 10) || 0;
+    if (!sessionStorage.getItem('kasb_ai_sess_counted')) {
+      cwVisits += 1;
+      localStorage.setItem('kasb_ai_visits', String(cwVisits));
+      sessionStorage.setItem('kasb_ai_sess_counted', '1');
+    }
+    cwTrail = JSON.parse(sessionStorage.getItem('kasb_ai_page_trail') || '[]');
+    if (!Array.isArray(cwTrail)) cwTrail = [];
+    var curP = location.pathname + (location.search || '');
+    if (cwTrail[cwTrail.length - 1] !== curP) {
+      cwTrail.push(curP);
+      if (cwTrail.length > 5) cwTrail = cwTrail.slice(-5);
+      sessionStorage.setItem('kasb_ai_page_trail', JSON.stringify(cwTrail));
+    }
+    var sp = new URLSearchParams(location.search);
+    var utmArr = ['utm_source','utm_medium','utm_campaign','utm_term'].map(function(k){
+      return sp.get(k) ? (k.replace('utm_','') + '=' + sp.get(k)) : '';
+    }).filter(Boolean);
+    if (utmArr.length) {
+      cwUtm = utmArr.join(', ');
+      sessionStorage.setItem('kasb_ai_utm', cwUtm);
+    } else {
+      cwUtm = sessionStorage.getItem('kasb_ai_utm') || '';
+    }
+  } catch (e) {}
+
+  function syncChatwootLearner() {
+    var cw = window['$' + 'chatwoot'];
+    if (!cw) return;
+    var tz = '';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+    var ua = navigator.userAgent || '';
+    var dev = (/Mobi|Android|iPhone|iPad/i.test(ua) ? 'Mobile' : 'Desktop') + ' · ' + window.innerWidth + 'x' + window.innerHeight;
+    var doneCount = BOOK_ID ? loadP().done.length : 0;
+    var bookSummary = BOOK_ID ? ('Book: ' + BOOK_ID + ' · ' + doneCount + ' lessons done') : 'Library Catalog';
+
+    if (session && session.user && session.user.id) {
+      var lName = (pfName && pfName.value && pfName.value.trim()) || undefined;
+      var lEmail = session.user.email || (pfEmail && pfEmail.value && pfEmail.value.trim()) || undefined;
+      var lPhone = session.user.phone ? ('+' + session.user.phone) : undefined;
+      cw.setUser('arabic_' + session.user.id, {
+        name: lName,
+        email: lEmail,
+        phone_number: lPhone
+      });
+    }
+
+    cw.setCustomAttributes({
+      visitor_id: cwVid || 'anon',
+      logged_in_status: (session && session.user) ? 'Logged In (Book Library)' : 'Guest Learner',
+      user_role_or_plan: bookSummary,
+      last_page_url: location.href,
+      visitor_timezone: tz,
+      visitor_language: navigator.language || '',
+      visitor_device: dev,
+      visit_count: cwVisits
+    });
+
+    if (typeof cw.setConversationCustomAttributes === 'function') {
+      cw.setConversationCustomAttributes({
+        business_unit: cwCfg.brand || 'KasbPro Apps & Library',
+        site_domain: location.hostname,
+        current_page_url: location.href,
+        current_page_title: (document.title || '').slice(0, 140),
+        page_trail: cwTrail.join(' -> '),
+        referrer_url: document.referrer || 'Direct',
+        utm_info: cwUtm || 'Organic / Direct'
+      });
+    }
+  }
+
+  if (cwCfg && cwCfg.websiteToken) {
+    window.chatwootSettings = {
+      position: 'right',
+      type: 'expanded_bubble',
+      launcherTitle: cwCfg.launcherTitle || 'Chat with AI'
+    };
+    window.addEventListener('chatwoot:ready', syncChatwootLearner);
+    var bootCw = function() {
+      var g = document.createElement('script');
+      var s = document.getElementsByTagName('script')[0];
+      g.src = cwCfg.baseUrl + '/packs/js/sdk.js';
+      g.defer = true;
+      g.async = true;
+      g.onload = function() {
+        if (window.chatwootSDK) {
+          window.chatwootSDK.run({ websiteToken: cwCfg.websiteToken, baseUrl: cwCfg.baseUrl });
+        }
+      };
+      s.parentNode.insertBefore(g, s);
+    };
+    if (document.readyState === 'complete') setTimeout(bootCw, 350);
+    else window.addEventListener('load', function(){ setTimeout(bootCw, 350); });
+  }
 })();
 `;
 
